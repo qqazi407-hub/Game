@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Neon Drift – Car Runner</title>
+  <style>
+    :root{
+      --bg:#080b16; --fg:#eaf2ff; --accent:#68e1fd; --accent2:#ff6ec7; --panel:#101735; --good:#78ff9b; --bad:#ff7a7a;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0; font-family:system-ui,Segoe UI,Roboto,Inter,Helvetica,Arial,sans-serif; color:var(--fg); background:radial-gradient(1200px 800px at 80% -10%,#182559 0%,transparent 60%), radial-gradient(1000px 600px at -10% 80%,#121a3f 0%,transparent 70%), var(--bg); display:flex; flex-direction:column; align-items:center; gap:12px}
+
+    header{width:min(900px,96vw); margin-top:14px}
+    .title{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; border-radius:16px; border:1px solid rgba(255,255,255,.08); background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(0,0,0,.18)); box-shadow:0 10px 40px rgba(0,0,0,.35), inset 0 0 32px rgba(104,225,253,.06)}
+    .title h1{margin:0; font-size:clamp(16px,3.2vw,22px)}
+    .btn{appearance:none; border:1px solid rgba(255,255,255,.15); color:var(--fg); background:linear-gradient(180deg, rgba(104,225,253,.16), rgba(255,255,255,.03)); padding:9px 12px; border-radius:12px; font-weight:700; cursor:pointer; box-shadow:0 8px 24px rgba(0,0,0,.25), inset 0 0 24px rgba(104,225,253,.12); transition:transform .08s ease}
+    .btn:hover{transform:translateY(-1px)}
+    .btn:active{transform:translateY(1px) scale(.99)}
+
+    .container{position:relative; width:min(900px,96vw); aspect-ratio:9/16}
+    canvas{width:100%; height:100%; display:block; border-radius:18px; background:#0a0f1e; box-shadow:0 30px 80px rgba(0,0,0,.45), inset 0 0 60px rgba(104,225,253,.06)}
+
+    .hud{position:absolute; inset:0 auto auto 0; right:0; display:flex; justify-content:space-between; padding:10px; pointer-events:none; font-weight:700; text-shadow:0 2px 16px rgba(0,0,0,.5)}
+    .pill{background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.12); border-radius:999px; padding:6px 10px}
+    .panel{display:flex; gap:12px; align-items:center}
+
+    .overlay{position:absolute; inset:0; display:grid; place-items:center; text-align:center; padding:20px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,.06), rgba(0,0,0,.28)); border:1px solid rgba(255,255,255,.12); border-radius:18px; padding:20px; max-width:min(520px,92%); box-shadow:0 30px 80px rgba(0,0,0,.5), inset 0 0 50px rgba(104,225,253,.08)}
+    .card h2{margin:0 0 8px}
+    .kbd{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; background:rgba(0,0,0,.38); border:1px solid rgba(255,255,255,.18); padding:3px 8px; border-radius:8px}
+
+    /* Mobile controls */
+    .controls { position:absolute; left:0; right:0; bottom:10px; display:flex; justify-content:space-between; gap:10px; padding:0 10px; pointer-events:none }
+    .controls .btn { pointer-events:auto; min-width:90px }
+
+    footer{opacity:.7; font-size:12px; margin-bottom:12px}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title">
+      <h1>🏎️ Neon Drift – Dodge traffic, collect coins</h1>
+      <div style="display:flex; gap:10px">
+        <button id="pauseBtn" class="btn" aria-label="Pause (P)">Pause (P)</button>
+        <button id="restartBtn" class="btn" aria-label="Restart (R)">Restart (R)</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="container">
+    <canvas id="game" width="540" height="960" aria-label="Car runner canvas" role="img"></canvas>
+
+    <div class="hud">
+      <div class="panel">
+        <div class="pill">Score: <span id="score">0</span></div>
+        <div class="pill">Coins: <span id="coins">0</span></div>
+        <div class="pill">Best: <span id="best">0</span></div>
+      </div>
+      <div class="panel"><small>Controls: <span class="kbd">←</span><span class="kbd">→</span> / <span class="kbd">A</span><span class="kbd">D</span> – Move · <span class="kbd">P</span> – Pause</small></div>
+    </div>
+
+    <div id="startOverlay" class="overlay" aria-live="polite">
+      <div class="card">
+        <h2>Tap / press any arrow to start</h2>
+        <p>Switch lanes to avoid cars and grab coins. Speed increases over time. One crash ends the run.</p>
+        <p><b>Controls</b>: <span class="kbd">←</span>/<span class="kbd">→</span> or <span class="kbd">A</span>/<span class="kbd">D</span> – Move · <span class="kbd">P</span> – Pause · <span class="kbd">R</span> – Restart</p>
+      </div>
+    </div>
+
+    <div id="gameOverOverlay" class="overlay" style="display:none">
+      <div class="card">
+        <h2 style="margin-bottom:6px">Crashed!</h2>
+        <p style="margin:6px 0">Score: <b id="finalScore">0</b> · Coins: <b id="finalCoins">0</b> · Best: <b id="finalBest">0</b></p>
+        <div style="display:flex; gap:10px; justify-content:center; margin-top:10px">
+          <button id="playAgain" class="btn">Play Again (R)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile controls -->
+    <div class="controls">
+      <button id="leftBtn" class="btn" aria-label="Move Left">◀ Left</button>
+      <button id="rightBtn" class="btn" aria-label="Move Right">Right ▶</button>
+    </div>
+  </div>
+
+  <footer>One-file HTML · Vanilla JS · Works on desktop & mobile</footer>
+
+  <script>
+    // ---------- Canvas & sizing (crisp on HiDPI) ----------
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const coinsEl = document.getElementById('coins');
+    const bestEl = document.getElementById('best');
+    const startOverlay = document.getElementById('startOverlay');
+    const overOverlay = document.getElementById('gameOverOverlay');
+    const finalScoreEl = document.getElementById('finalScore');
+    const finalCoinsEl = document.getElementById('finalCoins');
+    const finalBestEl = document.getElementById('finalBest');
+
+    const leftBtn = document.getElementById('leftBtn');
+    const rightBtn = document.getElementById('rightBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const playAgainBtn = document.getElementById('playAgain');
+
+    let W = canvas.width, H = canvas.height;
+    function fitCanvas(){
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      W = rect.width; H = rect.height;
+    }
+    new ResizeObserver(fitCanvas).observe(canvas);
+    fitCanvas();
+
+    // ---------- Game state ----------
+    const LANES = 3; // 3-lane runner
+    const laneX = i => (W * 0.18) + i * (W * 0.32); // distribute 3 lanes across road area
+    let roadLeft = W * 0.1, roadRight = W * 0.9;
+
+    const player = { lane:1, x:0, y: H*0.78, w:56, h:92, vx:0, targetX:0 };
+    const world = { speed: 6, targetSpeed: 6, time:0, running:false, started:false, paused:false, gameOver:false };
+
+    let obstacles = []; // traffic cars
+    let coins = [];     // collectibles
+    let score = 0, coinCount = 0, best = Number(localStorage.getItem('neonDriftBest')||0); bestEl.textContent = best;
+
+    function reset(){
+      obstacles.length = 0; coins.length = 0; score = 0; coinCount = 0;
+      world.speed = 6; world.targetSpeed = 6; world.time=0; world.running=false; world.gameOver=false; world.paused=false; world.started=false;
+      player.lane = 1; player.y = H*0.78; player.w=56; player.h=92; player.vx=0;
+      updatePlayerTarget();
+      scoreEl.textContent = '0'; coinsEl.textContent = '0';
+      pauseBtn.textContent = 'Pause (P)';
+      startOverlay.style.display=''; overOverlay.style.display='none';
+    }
+
+    function updateBest(){ if(score>best){ best=Math.floor(score); localStorage.setItem('neonDriftBest', String(best)); bestEl.textContent = best; } }
+
+    function updatePlayerTarget(){ player.targetX = laneX(player.lane); }
+
+    // ---------- Input ----------
+    function startRun(){
+      if(world.gameOver) { reset(); }
+      world.started = true; startOverlay.style.display='none';
+      if(!world.running){ world.running = true; last = performance.now(); requestAnimationFrame(loop); }
+    }
+
+    function moveLeft(){ startRun(); player.lane = Math.max(0, player.lane-1); updatePlayerTarget(); }
+    function moveRight(){ startRun(); player.lane = Math.min(LANES-1, player.lane+1); updatePlayerTarget(); }
+
+    window.addEventListener('keydown', (e)=>{
+      if(['ArrowLeft','KeyA'].includes(e.code)){ e.preventDefault(); moveLeft(); }
+      else if(['ArrowRight','KeyD'].includes(e.code)){ e.preventDefault(); moveRight(); }
+      else if(e.code==='KeyP'){ if(!world.started||world.gameOver) return; world.paused=!world.paused; pauseBtn.textContent = world.paused? 'Resume (P)':'Pause (P)'; if(!world.paused){ last=performance.now(); requestAnimationFrame(loop);} }
+      else if(e.code==='KeyR'){ reset(); }
+    });
+    leftBtn.addEventListener('click', moveLeft);
+    rightBtn.addEventListener('click', moveRight);
+    pauseBtn.addEventListener('click', ()=>{ if(!world.started||world.gameOver) return; world.paused=!world.paused; pauseBtn.textContent = world.paused? 'Resume (P)':'Pause (P)'; if(!world.paused){ last=performance.now(); requestAnimationFrame(loop);} });
+    restartBtn.addEventListener('click', reset);
+    playAgainBtn?.addEventListener('click', reset);
+    canvas.addEventListener('pointerdown', startRun);
+
+    // ---------- Spawning ----------
+    let spawnTimer = 0, coinTimer = 0;
+    const rand = (a,b)=>Math.random()*(b-a)+a;
+
+    function spawnCar(){
+      const lane = Math.floor(rand(0, LANES));
+      const w = 56, h = 96;
+      obstacles.push({ lane, x: laneX(lane)-w/2, y: -h, w, h, color:'#ffcf5a' });
+    }
+    function spawnCoin(){
+      const lane = Math.floor(rand(0, LANES));
+      const s = 28;
+      coins.push({ lane, x: laneX(lane)-s/2, y: -s, w:s, h:s, rot:0 });
+    }
+
+    // ---------- Drawing helpers ----------
+    function drawRoad(dt){
+      // road
+      roadLeft = W*0.1; roadRight = W*0.9;
+      const roadW = roadRight - roadLeft;
+      ctx.save();
+      // asphalt
+      ctx.fillStyle = '#0e1429';
+      ctx.fillRect(roadLeft, 0, roadW, H);
+      // edges
+      ctx.fillStyle = '#223055';
+      ctx.fillRect(roadLeft-6, 0, 6, H);
+      ctx.fillRect(roadRight, 0, 6, H);
+      // lane markings
+      const markW = 8, markH = 40; // dashed
+      const spacing = 40; // gap
+      const total = markH + spacing;
+      const offset = (world.time * world.speed * 0.6) % total;
+      ctx.fillStyle = 'rgba(255,255,255,.6)';
+      for(let lane=1; lane<LANES; lane++){
+        const x = roadLeft + (roadW/LANES)*lane - markW/2;
+        for(let y=-offset; y<H; y+=total){ ctx.fillRect(x, y, markW, markH); }
+      }
+      ctx.restore();
+    }
+
+    function neonCar(x,y,w,h, body='#68e1fd', accent='#ff6ec7'){
+      ctx.save();
+      // glow
+      ctx.shadowColor = body; ctx.shadowBlur = 14;
+      // body
+      ctx.fillStyle = body; ctx.fillRect(x, y, w, h);
+      // windshield
+      ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(x+8, y+12, w-16, 24);
+      // stripe
+      const g = ctx.createLinearGradient(x,y,x+w,y+h);
+      g.addColorStop(0, accent); g.addColorStop(1, '#68e1fd');
+      ctx.fillStyle=g; ctx.fillRect(x+w*0.35, y+6, w*0.3, h-12);
+      // wheels
+      ctx.fillStyle = '#0a0a0a';
+      ctx.fillRect(x-6, y+16, 6, 22);
+      ctx.fillRect(x+w, y+16, 6, 22);
+      ctx.fillRect(x-6, y+h-38, 6, 22);
+      ctx.fillRect(x+w, y+h-38, 6, 22);
+      ctx.restore();
+    }
+
+    function drawPlayer(){ neonCar(player.x-player.w/2, player.y-player.h/2, player.w, player.h, '#68e1fd', '#ff6ec7'); }
+    function drawObstacle(o){ neonCar(o.x, o.y, o.w, o.h, '#ffcf5a', '#ff6ec7'); }
+    function drawCoin(c, dt){
+      ctx.save();
+      c.rot = (c.rot + dt*0.01) % (Math.PI*2);
+      const r = c.w/2;
+      ctx.translate(c.x + r, c.y + r); ctx.rotate(c.rot);
+      ctx.fillStyle = '#ffd24d'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(0,0,r,r*0.78,0,0,Math.PI*2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#0b0b0b'; ctx.font = 'bold 16px ui-monospace'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('₵', 0, 0);
+      ctx.restore();
+    }
+
+    // ---------- Logic ----------
+    function aabb(ax,ay,aw,ah,bx,by,bw,bh){ return ax<bx+bw && ax+aw>bx && ay<by+bh && ay+ah>by; }
+    function updateScore(dt){ score += dt * (world.speed*0.02); scoreEl.textContent = Math.floor(score); }
+
+    // ---------- Loop ----------
+    let last = 0;
+    function loop(now){
+      if(!world.running) return; if(world.paused) return;
+      const dt = Math.min(34, now - last); last = now; world.time += dt;
+
+      // accelerate over time
+      world.targetSpeed = 6 + Math.min(16, world.time / 3500); // up to ~22
+      world.speed += (world.targetSpeed - world.speed) * 0.02;
+
+      // easing player towards target lane X
+      player.x += (player.targetX - player.x) * 0.2;
+
+      // spawn traffic & coins
+      spawnTimer -= dt; coinTimer -= dt;
+      if(spawnTimer <= 0){ spawnCar(); spawnTimer = Math.max(320, 900 - world.time*0.04); }
+      if(coinTimer <= 0){ spawnCoin(); coinTimer = 1000 + Math.random()*1000; }
+
+      // move entities
+      for(const o of obstacles){ o.y += world.speed; o.x = laneX(o.lane) - o.w/2; }
+      obstacles = obstacles.filter(o=>o.y < H+20);
+
+      for(const c of coins){ c.y += world.speed; c.x = laneX(c.lane) - c.w/2; }
+      coins = coins.filter(c=>c.y < H+20);
+
+      // collisions
+      const px = player.x-player.w/2, py = player.y-player.h/2;
+      for(const o of obstacles){ if(aabb(px,py,player.w,player.h, o.x,o.y,o.w,o.h)) return endGame(); }
+      for(let i=coins.length-1;i>=0;i--){ const c=coins[i]; if(aabb(px,py,player.w,player.h, c.x,c.y,c.w,c.h)){ coins.splice(i,1); coinCount++; coinsEl.textContent = coinCount; } }
+
+      // score
+      updateScore(dt);
+
+      // draw
+      ctx.clearRect(0,0,W,H);
+      drawRoad(dt);
+      for(const c of coins) drawCoin(c, dt);
+      for(const o of obstacles) drawObstacle(o);
+      drawPlayer();
+
+      requestAnimationFrame(loop);
+    }
+
+    function endGame(){
+      world.running=false; world.gameOver=true; updateBest();
+      finalScoreEl.textContent = Math.floor(score);
+      finalCoinsEl.textContent = coinCount;
+      finalBestEl.textContent = best;
+      overOverlay.style.display='';
+    }
+
+    // ---------- Initialize ----------
+    function placePlayer(){ player.x = laneX(player.lane); player.targetX = player.x; }
+    placePlayer();
+
+    // start when user first interacts
+    canvas.addEventListener('pointerdown', startRun);
+
+    // Reset initially
+    reset();
+
+    // kick loop after first start
+    function startIfNeeded(){ if(!world.running){ world.running=true; last=performance.now(); requestAnimationFrame(loop); } }
+
+    // ensure laneX recomputes on resize and player stays centered
+    const ro = new ResizeObserver(()=>{ updatePlayerTarget(); placePlayer(); });
+    ro.observe(canvas);
+  </script>
+</body>
+</html>
